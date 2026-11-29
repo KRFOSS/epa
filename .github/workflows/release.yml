@@ -84,7 +84,7 @@ jobs:
       - name: 운영 공개키를 고정한 배포 빌드
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         env:
-          EPA_RELEASE_PUBLIC_KEY: ${{ vars.EPA_RELEASE_PUBLIC_KEY }}
+          EPA_RELEASE_PUBLIC_KEY: "${{ vars.EPA_RELEASE_PUBLIC_KEY || 'MCowBQYDK2VwAyEAtQ06IvJxT7WmWrAnj3gbA1wpo5CeRMFAu+dT/9uyoe4=' }}"
         run: |
           bash tests/build_release.sh "$EPA_VERSION" dist "$EPA_SOURCE_SHA"
           (cd dist && sha256sum --strict -c SHA256SUMS)
@@ -95,6 +95,53 @@ jobs:
           name: epa-linux-release-${{ env.EPA_VERSION }}
           path: dist/
           if-no-files-found: error
+
+  expose-checksums:
+    name: 서명용 체크섬 게시
+    needs: build
+    if: needs.build.result == 'success' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 빌드 산출물 받기
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: epa-linux-release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          path: dist
+      - name: 체크섬을 서명용 브랜치에 게시
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          test -s dist/SHA256SUMS
+          test ! -e dist/SHA256SUMS.sig
+          repo="$GITHUB_REPOSITORY"
+          branch=release-checksums
+          if ! gh api "repos/$repo/git/ref/heads/$branch" >/dev/null 2>&1; then
+            gh api --method POST "repos/$repo/git/refs" \
+              -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          put_file() {
+            local path="$1" file="$2" message="$3" existing
+            existing=$(gh api "repos/$repo/contents/${path}?ref=$branch" --jq .sha 2>/dev/null || true)
+            if [[ -n "$existing" ]]; then
+              gh api --method PUT "repos/$repo/contents/$path" \
+                -f message="$message" -f content="$(base64 -w0 "$file")" \
+                -f branch="$branch" -f sha="$existing" >/dev/null
+            else
+              gh api --method PUT "repos/$repo/contents/$path" \
+                -f message="$message" -f content="$(base64 -w0 "$file")" \
+                -f branch="$branch" >/dev/null
+            fi
+          }
+          printf '%s\n' "$RUN_ID" > dist/RUN_ID
+          put_file "$VERSION/SHA256SUMS" dist/SHA256SUMS "EPA $VERSION 서명용 체크섬"
+          put_file "$VERSION/RUN_ID" dist/RUN_ID "EPA $VERSION 빌드 실행 번호"
 
   publish:
     name: 정식 릴리스 게시
@@ -121,7 +168,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           EPA_SIGNATURE: ${{ inputs.signature }}
-          EPA_RELEASE_PUBLIC_KEY: ${{ vars.EPA_RELEASE_PUBLIC_KEY }}
+          EPA_RELEASE_PUBLIC_KEY: "${{ vars.EPA_RELEASE_PUBLIC_KEY || 'MCowBQYDK2VwAyEAtQ06IvJxT7WmWrAnj3gbA1wpo5CeRMFAu+dT/9uyoe4=' }}"
         run: |
           set -euo pipefail
           [[ "$EPA_VERSION" =~ ^v(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})$ ]]
@@ -148,7 +195,7 @@ jobs:
           # Serialize publication across versions and never make an older
           # version latest. Read all releases, including nonpublic drafts.
           releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" | jq -s 'add // []')
-          highest=$(jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name' <<< "$releases" |
+          highest=$(jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name' <<<"$releases" |
             { grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || [[ $? == 1 ]]; } | LC_ALL=C sort -V | tail -n 1)
           if [[ -n "$highest" ]]; then
             [[ "$EPA_VERSION" != "$highest" && "$EPA_VERSION" == "$(printf '%s\n' "$highest" "$EPA_VERSION" | LC_ALL=C sort -V | tail -n 1)" ]] || {
@@ -167,23 +214,23 @@ jobs:
 
           # Resolve the actual tag target, including annotated tags.
           object=$(gh api "repos/$GH_REPO/git/ref/tags/$EPA_VERSION" --jq '.object | [.type, .sha] | @tsv')
-          read -r type sha <<< "$object"
+          read -r type sha <<<"$object"
           for _ in 1 2 3 4 5; do
             [[ "$type" == tag ]] || break
             object=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq '.object | [.type, .sha] | @tsv')
-            read -r type sha <<< "$object"
+            read -r type sha <<<"$object"
           done
           [[ "$type" == commit && "$sha" == "$EPA_SOURCE_SHA" ]]
 
           # An interrupted upload can be resumed using its existing draft.
           # Never overwrite any asset in an already published release.
-          existing=$(jq -c --arg tag "$EPA_VERSION" '[.[] | select(.tag_name == $tag)]' <<< "$releases")
-          case $(jq 'length' <<< "$existing") in
+          existing=$(jq -c --arg tag "$EPA_VERSION" '[.[] | select(.tag_name == $tag)]' <<<"$releases")
+          case $(jq 'length' <<<"$existing") in
             0)
               gh release create "$EPA_VERSION" --verify-tag --draft --title "EPA $EPA_VERSION" \
                 --notes 'Linux 바이너리, 설치기 및 서명된 SHA-256 목록을 제공합니다. 공개키 확인과 설치 방법은 README를 참고하세요.'
               ;;
-            1) [[ $(jq -r '.[0].draft' <<< "$existing") == true ]] ;;
+            1) [[ $(jq -r '.[0].draft' <<<"$existing") == true ]] ;;
             *) echo 'Ambiguous release; refusing to publish' >&2; exit 1 ;;
           esac
           [[ $(gh release view "$EPA_VERSION" --json isDraft --jq .isDraft) == true ]]
