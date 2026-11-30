@@ -10,6 +10,11 @@ EPA는 ROKFOSS가 Go로 개발하는 실험적 리눅스 패키지 관리자 어
 
 **한 줄 설치:** [ROKFOSS 공식 설치 페이지](https://krfoss.org/epa/)에서 명령을 복사해 터미널에 붙여 넣으세요. 버전이나 공개키를 직접 입력할 필요가 없습니다. 첫 서명 릴리스와 설치 페이지가 함께 준비된 뒤 사용할 수 있으며, `curl`, `sha256sum`, OpenSSL 3.x가 필요합니다.
 
+또는
+```bash
+curl -fsSL krfoss.org/epa | bash
+```
+
 설치기는 아키텍처를 자동 감지하고, 공식 공개키로 릴리스 서명을 검증하고 설치기와 바이너리의 SHA-256을 확인합니다. 기본 경로 밖의 설치를 갱신할 때도 같은 절차를 사용합니다. 자동으로 `sudo`를 호출하지 않습니다. 일반 사용자는 `~/.local/bin/epa`, root는 `/usr/local/bin/epa`에 설치합니다. 다른 위치는 환경 변수 `EPA_BIN_DIR`에 절대 경로를 지정하세요. 설치 위치가 `PATH`에 없다면 경로를 추가하거나 `~/.local/bin/epa --version`처럼 절대 경로로 실행하세요.
 
 - **배포 대상:** x86-64, x86 32비트, ARMv5/v6/v7, ARM64, RISC-V 64비트, LoongArch 64비트, MIPS 32/64비트(양쪽 바이트 순서), PowerPC 64비트(양쪽 바이트 순서), IBM Z (`s390x`). Go가 지원하지 않는 CPU·커널 조합은 포함하지 않습니다. PowerPC는 POWER8 이상을 대상으로 합니다.
