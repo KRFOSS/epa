@@ -9,10 +9,13 @@ import (
 )
 
 func TestKoreanHelp(t *testing.T) {
-	for _, want := range []string{"사용법: epa", "기본 APT 스타일 명령:", "EPA 공통 명령", "패키지 설치", "EPA 자체 업데이트", "--no-self-update", "--language ko|en"} {
+	for _, want := range []string{"사용법: epa", "Github : https://github.com/KRFOSS/epa", "기본 APT 스타일 명령:", "EPA 공통 명령", "패키지 설치", "EPA 자체 업데이트", "--no-self-update", "--language ko|en"} {
 		if !strings.Contains(helpKO, want) {
 			t.Errorf("help is missing %q", want)
 		}
+	}
+	if !strings.Contains(helpEN, "Github : https://github.com/KRFOSS/epa") {
+		t.Error("English help is missing the GitHub address")
 	}
 }
 

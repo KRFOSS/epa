@@ -15,6 +15,7 @@ import (
 var version = "0.1.0-dev"
 
 const helpKO = `EPA - Everyone's Package Adapter
+Github : https://github.com/KRFOSS/epa
 
 사용법: epa [--language ko|en] [--style apt|dnf|pacman|apk|emerge] [--progress auto|tty|plain|json|native|quiet] [--dry-run] [--no-self-update] 명령 [인수]
 
@@ -66,6 +67,7 @@ EPA 공통 명령 (명령 스타일과 무관):
 `
 
 const helpEN = `EPA - Everyone's Package Adapter
+Github : https://github.com/KRFOSS/epa
 
 Usage: epa [--language ko|en] [--style apt|dnf|pacman|apk|emerge] [--progress auto|tty|plain|json|native|quiet] [--dry-run] [--no-self-update] COMMAND [ARGS]
 
